@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { announceAuthChange } from './AccountButton';
+import { useViewer } from './use-viewer';
 import LoadingDots from './LoadingDots';
 
 /**
@@ -187,12 +188,14 @@ async function post(url: string, body?: object) {
     return { ok: res.ok, data: data as Record<string, any> };
 }
 
-export default function ClaimPanel({ webId, playerName, claimed, isOwner, signedInAs, captchaSiteKey, standalone = null, flowSlotId = null }: {
+export default function ClaimPanel({ webId, playerName, claimed, isOwner: givenOwner, signedInAs: givenSignedInAs, captchaSiteKey, standalone = null, flowSlotId = null }: {
     webId: number;
     playerName: string;
     claimed: boolean; // someone already has an account for this profile
-    isOwner: boolean; // the signed-in visitor owns this profile
-    signedInAs: string | null;
+    // who's looking. left out on a profile, which is the same saved page for everyone: the
+    // browser works it out then (components/use-viewer.ts)
+    isOwner?: boolean; // the signed-in visitor owns this profile
+    signedInAs?: string | null;
     captchaSiteKey: string | null;
     // on its own page (the reset page) instead of under a profile: no strip, and
     // cancel leaves for closeHref
@@ -201,6 +204,10 @@ export default function ClaimPanel({ webId, playerName, claimed, isOwner, signed
     flowSlotId?: string | null;
 }) {
     const router = useRouter();
+    const askBrowser = givenOwner === undefined;
+    const viewer = useViewer(webId, askBrowser);
+    const isOwner = askBrowser ? viewer.isOwner : givenOwner;
+    const signedInAs = askBrowser ? viewer.signedInAs : (givenSignedInAs ?? null);
     const [step, setStep] = useState<Step>(standalone ? 'intro' : 'closed');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -328,7 +335,8 @@ export default function ClaimPanel({ webId, playerName, claimed, isOwner, signed
     // ----- the status line under the name -----
     // signed in on someone else's profile: they already have their one account,
     // so there's nothing to claim or sign in to here. the reset page has no status line
-    const status = standalone || (signedInAs && !isOwner) ? null : (
+    // and nothing until the browser knows who's looking, so it doesn't flash "unclaimed" first
+    const status = standalone || (askBrowser && !viewer.ready) || (signedInAs && !isOwner) ? null : (
         <p className="cp-status">
             {isOwner ? (
                 <span className="cp-pill">✓ this is you</span>

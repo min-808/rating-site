@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { unstable_cache } from 'next/cache';
 import type { Metadata } from 'next';
 import { connectMongo } from '../../../../lib/connect-db';
 import { toNormalWidth, type PlayerDocument, type SongMetaDocument } from '../../../../lib/leaderboard';
@@ -8,7 +9,7 @@ import LevelTiles, { type TileLevel } from '../../../../components/LevelTiles';
 import { getSongLevels, getSongMeta } from '../../../../lib/song-data';
 import { catalogByTitle, getCatalog, songForScore } from '../../../../lib/song-catalog';
 import { titleSlug } from '../../../../lib/song-id';
-import { getPlayerByWebId } from '../../../../lib/player-data';
+import { getPlayerByWebId, playerCacheTags } from '../../../../lib/player-data';
 import RegionRadios from '../../../../components/RegionRadios';
 import FilterBy from '../../../../components/FilterBy';
 import { CHART_DIFFICULTIES } from '../../../../lib/difficulties';
@@ -42,6 +43,12 @@ import {
  * the same popup as the best 50 (components/LevelTiles.tsx).
  * so a view can be bookmarked or shared, and the page does the filtering on the server
  * (the whole song list never goes to the browser).
+ *
+ * Because the filters are in the address, the page is put together on every visit. What it
+ * shows is worked out once per player and set of filters and kept (summaryFor below), with
+ * the player's other cached data: thrown away every night and whenever their scores or
+ * profile change (lib/player-data.ts). So a repeat view skips reading the song list and
+ * sorting every chart, and only lays the page out.
  */
 
 type Props = {
@@ -202,7 +209,6 @@ const css = `
   .ls-open { position: absolute; inset: 0; z-index: 2; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 5px; }
   .ls-open:hover { background: rgba(255,255,255,0.08); }
   .ls-open:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
-  .ls-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
   @media (max-width: 600px) {
     .ls-wrap { padding: 0 1rem 1.5rem; }
@@ -227,34 +233,27 @@ function SummaryCount({ label, image, n, total }: { label: string; image: string
   );
 }
 
-export default async function LevelSummaryPage({ params, searchParams }: Props) {
-  const { id } = await params;
-  const q = await searchParams;
-  const player = await getPlayer(id);
+type Query = Awaited<Props['searchParams']>;
+// the filters that change what's shown, in a fixed order: the cache key (anything else in
+// the address is ignored, so it can't make new cache entries)
+const QUERY_KEYS = ['level', 'range', 'min', 'max', 'unplayed', 'from', 'to', 'sort', 'by', 'diff', 'grade', 'region'] as const;
 
-  if (!player) {
-    return (
-      <main className="ls-wrap">
-        <style>{css}</style>
-        <Link href="/" className="ls-back">← back to leaderboard</Link>
-        <h1>player not found</h1>
-      </main>
-    );
-  }
+// everything the page shows for one player and set of filters, worked out once and kept
+// until their data changes (see the top of the file). plain JSON, which is what the cache keeps
+function summaryFor(webId: number, q: Query) {
+  const picked = QUERY_KEYS.map((k) => [k, q[k] ?? null]);
+  return unstable_cache(() => buildSummary(String(webId), q), ['level-summary', String(webId), JSON.stringify(picked)], {
+    revalidate: 86400, // a backstop: it's cleared every night anyway
+    tags: playerCacheTags(webId),
+  })();
+}
+
+async function buildSummary(id: string, q: Query) {
+  const player = await getPlayer(id);
+  if (!player) return { kind: 'missing' as const };
 
   const name = toNormalWidth(player.name);
-  const backToProfile = <Link href={`/user/${player.web_id}`} className="ls-back">← back to {name}&apos;s profile</Link>;
-
-  if (player.scores_opt_out) {
-    return (
-      <main className="ls-wrap">
-        <style>{css}</style>
-        {backToProfile}
-        <h1>level summary</h1>
-        <p className="ls-empty">{name}&apos;s scores are hidden</p>
-      </main>
-    );
-  }
+  if (player.scores_opt_out) return { kind: 'hidden' as const, webId: player.web_id, name };
 
   // their scores: with her japanese ones too, when she has them switched on (same as the profile)
   // connectMongo, not getMongoClient: the player can come from the cache (lib/player-data.ts),
@@ -300,7 +299,7 @@ export default async function LevelSummaryPage({ params, searchParams }: Props) 
   // the game's song data, cached on the server (lib/song-data.ts), not read on every view
   const [songDocs, metaDocs] = await Promise.all([getSongLevels(), getSongMeta()]);
   // NA (the default): without the songs North America doesn't have, like the profile's level breakdown
-  const region = q.region === 'intl' ? 'intl' : 'na';
+  const region: 'na' | 'intl' = q.region === 'intl' ? 'intl' : 'na';
   if (region === 'na') filters.excludedTitles = naExcluded(songDocs);
   const everyChart = allCharts(songDocs, scores);
   const charts = filterCharts(everyChart, filters);
@@ -397,6 +396,45 @@ export default async function LevelSummaryPage({ params, searchParams }: Props) 
   // every score they have, for the popup's "new PB: +N" (what it added to their best 50)
   const allScores = scores.map((s) => ({ ...s, improved_at: s.improved_at ? new Date(s.improved_at).toISOString() : null }));
 
+  return {
+    kind: 'shown' as const, webId: player.web_id, name, byDifficulty, difficulties, levelText, isRange, min, max, capped,
+    versionFrom, versionTo, sort, gradeChoice, region, includeUnplayed: filters.includeUnplayed, summary, levels, allScores,
+  };
+}
+
+export default async function LevelSummaryPage({ params, searchParams }: Props) {
+  const webId = parseInt((await params).id, 10);
+  const data = Number.isNaN(webId) ? { kind: 'missing' as const } : await summaryFor(webId, await searchParams);
+
+  if (data.kind === 'missing') {
+    return (
+      <main className="ls-wrap">
+        <style>{css}</style>
+        <Link href="/" className="ls-back">← back to leaderboard</Link>
+        <h1>player not found</h1>
+      </main>
+    );
+  }
+
+  const { name } = data;
+  const backToProfile = <Link href={`/user/${data.webId}`} className="ls-back">← back to {name}&apos;s profile</Link>;
+
+  if (data.kind === 'hidden') {
+    return (
+      <main className="ls-wrap">
+        <style>{css}</style>
+        {backToProfile}
+        <h1>level summary</h1>
+        <p className="ls-empty">{name}&apos;s scores are hidden</p>
+      </main>
+    );
+  }
+
+  const {
+    byDifficulty, difficulties, levelText, isRange, min, max, capped, versionFrom, versionTo, sort, gradeChoice, region,
+    includeUnplayed, summary, levels, allScores,
+  } = data;
+
   // the grade filter: any, below each grade (SSS+ down to A), each grade or better (SSS+,
   // which is just SSS+, down to A)
   const gradeChoices = [
@@ -417,7 +455,7 @@ export default async function LevelSummaryPage({ params, searchParams }: Props) 
       {backToProfile}
       <h1>{name}&apos;s level summary</h1>
 
-      <form className="ls-box ls-form" method="get" action={`/user/${player.web_id}/levels`}>
+      <form className="ls-box ls-form" method="get" action={`/user/${data.webId}/levels`}>
         <FilterBy byDifficulty={byDifficulty} difficulties={difficulties}
           level={levelText} isRange={isRange} min={min} max={max} maxRange={MAX_RANGE} />
         {capped && !byDifficulty && <span className="ls-note ls-capped">ranges go up to {MAX_RANGE.toFixed(0)} levels, so this shows {min.toFixed(1)} to {max.toFixed(1)}</span>}
@@ -445,7 +483,7 @@ export default async function LevelSummaryPage({ params, searchParams }: Props) 
         </label>
         <RegionRadios region={region} />
         <label className="ls-check">
-          <input type="checkbox" name="unplayed" value="1" defaultChecked={filters.includeUnplayed} />
+          <input type="checkbox" name="unplayed" value="1" defaultChecked={includeUnplayed} />
           include unplayed
         </label>
         <button type="submit" className="ls-btn">show</button>

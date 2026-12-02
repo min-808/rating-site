@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BIO_MAX_CHARS, bioLength, checkBio, cleanBio } from '../lib/bio';
 import LoadingDots from './LoadingDots';
+import { useViewer } from './use-viewer';
 
 /**
  * The "about me" card on a profile, under the rating and rank card. Everyone sees the bio (or "no bio yet");
@@ -53,10 +54,11 @@ export function PencilIcon() {
     );
 }
 
-export default function ProfileBio({ initialBio, canEdit }: {
+export default function ProfileBio({ initialBio, ownerWebId }: {
     initialBio: string | null;
-    canEdit: boolean; // the signed-in visitor owns this profile
+    ownerWebId: number; // the profile's; only its owner can edit (worked out in the browser)
 }) {
+    const canEdit = useViewer(ownerWebId).isOwner;
     const [bio, setBio] = useState(initialBio);
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState('');

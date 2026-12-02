@@ -14,6 +14,7 @@
  *   song-details-*       the boxes in the right column
  *   song-stat-bar-*      the progress bars in the "chart" box
  *   song-lookup-*        the YouTube / chart viewer links
+ *   song-feel-*          the "how it plays" box (plays-like constant, rating group bars)
  *
  * CSS variables set from the component:
  *   --difficulty-color  the color of a difficulty (basic green, master purple...)
@@ -144,6 +145,92 @@ export const songDetailCss = `
   /* right column */
   .song-details-box { background: var(--song-panel-bg); border-radius: 12px; padding: 14px 16px; }
   .song-details-box h3 { margin: 0 0 10px; font-size: 0.72rem; letter-spacing: 0.06em; color: var(--song-text-dim); }
+  /* the "how it plays" box (ChartFeelBox): the plays-like constant, then one bar per rating group */
+  .song-feel-headline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 12px; }
+  .song-feel-headline span { font-size: 0.8rem; color: var(--song-text-dim); }
+  .song-feel-constant { font-size: 1.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .song-feel-constant.is-harder { color: #ff8a5c; }
+  .song-feel-constant.is-easier { color: #6fb0ff; }
+  .song-feel-headline small { font-size: 0.78rem; color: var(--song-text-dim); }
+  .song-feel-uncertain { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid #f5a524; background: rgba(245, 165, 36, 0.16); color: #f5a524; font-size: 0.7rem !important; font-weight: 700; letter-spacing: 0.02em; vertical-align: middle; }
+  .song-feel-constant.is-uncertain { text-decoration: underline dashed #f5a524; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+  .song-feel-uncertain-note { margin: -6px 0 12px; padding: 6px 9px; border-left: 3px solid #f5a524; background: rgba(245, 165, 36, 0.1); border-radius: 0 6px 6px 0; font-size: 0.78rem; color: var(--song-text-dim); }
+  .song-feel-groups { display: grid; gap: 8px; }
+  .song-feel-group-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.76rem; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+  .song-feel-group-label span:first-child { color: var(--song-text-dim); }
+  .song-feel-group-label small { font-size: 0.7rem; opacity: 0.8; }
+  .song-feel-group-label span:last-child { font-weight: 700; }
+  /* a centered track: below their usual grows left from the middle, above grows right */
+  .song-feel-track { position: relative; height: 6px; border-radius: 3px; background: rgba(0,0,0,0.35); }
+  .song-feel-track::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255,255,255,0.35); }
+  .song-feel-fill { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+  .song-feel-fill.is-below { background: #ff8a5c; }
+  .song-feel-fill.is-above { background: #6fb0ff; }
+  .song-feel-empty { margin: 0; font-size: 0.8rem; color: var(--song-text-dim); }
+  /* recommended rating: the one from "plays like" big and in the accent color, the one from the constant plain and dim */
+  .song-feel-recommend { margin: 0 0 12px; padding: 10px 12px; border-radius: 9px; background: var(--song-row-bg); }
+  .song-feel-recommend-label { display: block; font-size: 0.68rem; letter-spacing: 0.05em; color: var(--song-text-dim); margin-bottom: 4px; }
+  .song-feel-recommend-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+  .song-feel-recommend-main b { font-size: 1.2rem; font-weight: 800; color: var(--song-accent); font-variant-numeric: tabular-nums; }
+  .song-feel-recommend-main small, .song-feel-recommend-plain small { font-size: 0.74rem; color: var(--song-text-dim); }
+  .song-feel-recommend-plain { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
+  .song-feel-recommend-plain span { font-size: 0.85rem; color: var(--song-text-dim); font-variant-numeric: tabular-nums; }
+  /* the accuracy to aim for, under the recommended rating: a rating picker, then the score */
+  .song-feel-target { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--song-divider); }
+  .song-feel-target-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 0.74rem; color: var(--song-text-dim); margin-bottom: 5px; }
+  .song-feel-target-pick select { font: inherit; font-size: 0.76rem; color: var(--song-text); background: var(--song-panel-bg); border: 1px solid var(--song-divider);
+    border-radius: 6px; padding: 3px 6px; cursor: pointer; max-width: 100%; }
+  .song-feel-target-result { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+  .song-feel-target-result b { font-size: 1.05rem; font-weight: 800; color: var(--song-text); font-variant-numeric: tabular-nums; }
+  .song-feel-target-result small { font-size: 0.72rem; color: var(--song-text-dim); }
+  .song-feel-target-result.is-short b { font-size: 0.9rem; color: #ffc46b; }
+  /* the by rating / by accuracy toggle */
+  .song-feel-target-toggle { display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(0,0,0,0.3); margin-bottom: 7px; }
+  .song-feel-target-toggle button { all: unset; cursor: pointer; font-size: 0.7rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--song-text-dim); }
+  .song-feel-target-toggle button.is-on { background: var(--song-accent); color: #fff; }
+  .song-feel-target-toggle button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  /* "how is this worked out?" and its popup */
+  .song-feel-how { all: unset; cursor: pointer; display: inline-block; margin-top: 10px; font-size: 0.74rem; color: var(--song-accent); text-decoration: underline; text-underline-offset: 2px; }
+  .song-feel-how:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .song-feel-dialog { width: min(520px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid var(--song-divider);
+    border-radius: 14px; background: var(--song-panel-bg); color: var(--song-text); font-family: sans-serif; }
+  .song-feel-dialog::backdrop { background: rgba(0,0,0,0.6); }
+  .song-feel-dialog-body { position: relative; padding: 18px 20px; font-size: 0.85rem; line-height: 1.55; }
+  .song-feel-dialog-body h4 { margin: 0 0 6px; font-size: 0.95rem; }
+  .song-feel-dialog-body h4 + ol, .song-feel-dialog-body h4 + p { margin-top: 0; }
+  .song-feel-dialog-body ol { margin: 0 0 10px; padding-left: 1.2rem; display: grid; gap: 6px; }
+  .song-feel-dialog-body p { margin: 0 0 14px; color: var(--song-text-dim); }
+  .song-feel-dialog-body li { color: var(--song-text-dim); }
+  .song-feel-dialog-body b { color: var(--song-text); }
+  .song-feel-step-link { font-size: 0.75rem; color: var(--song-text-dim); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+  .song-feel-step-link:hover { color: var(--song-text); }
+  .song-feel-dialog-more { margin: -4px 0 14px !important; }
+  .song-feel-dialog-more a { color: var(--song-accent); font-weight: 700; }
+  .song-feel-dialog-body i { font-family: 'Times New Roman', Georgia, serif; font-size: 1.05em; color: var(--song-text); }
+  .song-feel-dialog-x { all: unset; cursor: pointer; position: absolute; top: 10px; right: 12px; width: 28px; height: 28px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; font-size: 1.3rem; color: var(--song-text-dim); }
+  .song-feel-dialog-x:hover { background: rgba(255,255,255,0.08); color: var(--song-text); }
+  /* maishift's numbers (MaishiftBreakdown): a one-line summary, then one row per rating band
+     with a bar of this chart's SSS+ rate and a marker where a typical chart's is */
+  .song-dist { margin-top: 2px; }
+  .song-dist-summary { margin: 0 0 4px; font-size: 0.72rem; color: var(--song-text); }
+  .song-dist-row { display: grid; grid-template-columns: 3.4em 2.6em 1fr 7.5em; gap: 6px; align-items: center; font-size: 0.68rem; line-height: 1.2; padding: 1px 0; color: var(--song-text-dim); font-variant-numeric: tabular-nums; }
+  .song-dist-row > span:last-child { text-align: right; white-space: nowrap; }
+  .song-dist-row small { font-size: 0.9em; opacity: 0.75; }
+  .song-dist-row.is-head { font-size: 0.6rem; border-bottom: 1px solid var(--song-divider); padding-bottom: 2px; margin-bottom: 2px; }
+  .song-dist-row.is-head > span:nth-child(3) { grid-column: 3 / 5; display: flex; align-items: center; gap: 4px; }
+  .song-dist-key { display: inline-block; width: 9px; height: 7px; border-radius: 2px; background: #dd2c76; margin-left: 4px; }
+  .song-dist-key.is-typical { width: 2px; height: 10px; background: #fff; border-radius: 1px; margin-left: 6px; }
+  .song-dist-row b { color: var(--song-text); }
+  .song-dist-row .is-easier { color: #6fb0ff; }
+  .song-dist-row .is-harder { color: #ff8a5c; }
+  .song-dist-track { position: relative; height: 5px; border-radius: 3px; background: rgba(0,0,0,0.35); }
+  .song-dist-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #dd2c76; }
+  .song-dist-marker { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: #fff; }
+  .song-dist a { color: var(--song-accent); }
+  .song-feel-dialog-body a { color: var(--song-accent); }
+  .song-feel-recommend-why { margin: 5px 0 0; font-size: 0.72rem; line-height: 1.4; color: var(--song-text-dim); }
+  .song-feel-warning { margin: -4px 0 12px; font-size: 0.74rem; color: #ffc46b; }
   .song-stat-bar { margin-bottom: 10px; }
   .song-stat-bar:last-child { margin-bottom: 0; }
   .song-stat-bar-label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 4px; }
