@@ -12,6 +12,7 @@ import { type AccountDoc, getDb, getSession, rateLimit } from '../../../../lib/a
 import { FAVORITES_MAX, favoriteKey } from '../../../../lib/favorites';
 import { logActivity } from '../../../../lib/activity';
 import { isGf } from '../../../../lib/special-players';
+import { clearProfileByUserId } from '../../../../lib/player-data';
 
 const fail = (status: number, error: string) => NextResponse.json({ error }, { status });
 
@@ -60,5 +61,7 @@ export async function POST(req: Request) {
     await logActivity(req, session, 'favorites', { before, after: favorites });
   }
 
+  // their profile is a saved page (lib/player-data.ts): throw it away so the change shows
+  await clearProfileByUserId(session.userId);
   return NextResponse.json({ favorites });
 }
