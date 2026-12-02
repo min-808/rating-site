@@ -10,6 +10,7 @@ import FallbackImage from './FallbackImage';
 import { SongCard, SongDetail, bestFiftyCss, ratingGains, type Selected } from './BestFifty';
 import { PencilIcon } from './ProfileBio';
 import LoadingDots from './LoadingDots';
+import { useViewer } from './use-viewer';
 
 /**
  * Up to five favorite scores (FAVORITES_MAX) on a profile, in a card styled like the
@@ -110,11 +111,12 @@ const MAX_RESULTS = 50;
 // how far a press has to move before it counts as picking the card up
 const DRAG_START_PX = 6;
 
-export default function FavoriteScores({ songs, initialFavorites, canEdit }: {
+export default function FavoriteScores({ songs, initialFavorites, ownerWebId }: {
   songs: Song[]; // every chart they've played, with jackets and versions
   initialFavorites: string[]; // chart keys, in order
-  canEdit: boolean; // the signed-in visitor owns this profile
+  ownerWebId: number; // the profile's; only its owner can edit (worked out in the browser)
 }) {
+  const canEdit = useViewer(ownerWebId).isOwner;
   const [saved, setSaved] = useState(initialFavorites);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);

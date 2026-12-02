@@ -11,6 +11,7 @@ import {
   getSession,
 } from '../../../../lib/auth';
 import { logged } from '../../../../lib/attempts';
+import { clearProfileByUserId } from '../../../../lib/player-data';
 
 const fail = (status: number, error: string) => NextResponse.json({ error }, { status });
 
@@ -60,6 +61,8 @@ async function handle(req: Request) {
   await claims.deleteOne({ _id: claim._id });
   await clearClaimCookie();
   await createSession(claim.user_id);
+  // their profile is a saved page (lib/player-data.ts): it said "unclaimed" until now
+  await clearProfileByUserId(claim.user_id);
 
   return NextResponse.json({ ok: true, webId: claim.web_id });
 }

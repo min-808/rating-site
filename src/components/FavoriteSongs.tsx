@@ -6,6 +6,7 @@ import FallbackImage from './FallbackImage';
 import { favoriteSongsCss } from './favorite-songs-css';
 import { setSongFavorite } from './favorite-songs-store';
 import { displayTitle } from '../lib/song-id';
+import { useViewer } from './use-viewer';
 
 /**
  * A profile's "favorite songs": the songs the player hearted on the song pages, newest
@@ -40,7 +41,9 @@ function Card({ song, onRemove }: { song: FavoriteSongItem; onRemove?: (song: Fa
   );
 }
 
-export default function FavoriteSongs({ songs, isOwner }: { songs: FavoriteSongItem[]; isOwner: boolean }) {
+export default function FavoriteSongs({ songs, ownerWebId }: { songs: FavoriteSongItem[]; ownerWebId: number }) {
+  // only the profile's owner sees the × buttons and the empty section (worked out in the browser)
+  const isOwner = useViewer(ownerWebId).isOwner;
   // removed on this visit; the server has (or is being) told
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);

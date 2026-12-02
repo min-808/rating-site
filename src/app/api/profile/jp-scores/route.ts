@@ -10,6 +10,7 @@
 import { NextResponse } from 'next/server';
 import { getDb, getSession, rateLimit } from '../../../../lib/auth';
 import { isGf } from '../../../../lib/special-players';
+import { clearProfileByUserId } from '../../../../lib/player-data';
 
 const fail = (status: number, error: string) => NextResponse.json({ error }, { status });
 
@@ -27,5 +28,7 @@ export async function POST(req: Request) {
 
   const db = await getDb();
   await db.collection<{ _id: string }>('accounts').updateOne({ _id: session.userId }, { $set: { show_jp_scores: body.shown } });
+  // their profile is a saved page (lib/player-data.ts): throw it away so the change shows
+  await clearProfileByUserId(session.userId);
   return NextResponse.json({ shown: body.shown });
 }

@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 import { type AccountDoc, getDb, getSession, rateLimit } from '../../../../lib/auth';
 import { FAVORITE_SONGS_MAX } from '../../../../lib/favorite-songs';
 import { getCatalog, getCatalogSong } from '../../../../lib/song-catalog';
+import { clearProfileByUserId } from '../../../../lib/player-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +58,8 @@ export async function POST(req: Request) {
   if (!body.favorite) {
     const song = await getCatalogSong(body.id);
     if (song) await accounts.updateOne({ _id: session.userId }, { $pull: { favorite_songs: song.key } });
+    // their profile is a saved page (lib/player-data.ts): throw it away so the change shows
+    await clearProfileByUserId(session.userId);
     return NextResponse.json({ favorite: false });
   }
 
@@ -69,5 +72,6 @@ export async function POST(req: Request) {
     { $addToSet: { favorite_songs: song.key } },
   );
   if (result.matchedCount === 0) return fail(400, `you can favorite up to ${FAVORITE_SONGS_MAX} songs`);
+  await clearProfileByUserId(session.userId);
   return NextResponse.json({ favorite: true });
 }

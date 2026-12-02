@@ -17,7 +17,7 @@
  *                                (lib/song-data.ts, lib/player-data.ts), so a song import or
  *                                a fix shows straight away instead of within hours
  */
-import { clearPlayerCache, clearAllPlayersCache } from '../../../../lib/player-data';
+import { clearPlayerCache, clearAllPlayersCache, clearProfileByUserId } from '../../../../lib/player-data';
 import { clearSongDataCache } from '../../../../lib/song-data';
 import { NextResponse } from 'next/server';
 import { type AccountDoc, type ClaimDoc, type SessionDoc, getDb } from '../../../../lib/auth';
@@ -59,6 +59,7 @@ export async function POST(req: Request) {
       await accounts.updateOne({ _id: userId }, { $unset: { bio: '', bio_updated_at: '' } });
       // the old bio goes in the log, so it can be put back if this was a mistake
       await logAdmin(admin, 'clear-bio', userId, { username: account.username, old_bio: account.bio ?? null });
+      await clearProfileByUserId(userId); // their saved profile page goes too
       return NextResponse.json({ ok: true });
     }
 
@@ -107,6 +108,7 @@ export async function POST(req: Request) {
         created_at: account.created_at ?? null,
         sessions_ended: sessions.deletedCount,
       });
+      await clearProfileByUserId(userId); // back to "unclaimed" on their saved profile page
       return NextResponse.json({ ok: true });
     }
 

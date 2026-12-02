@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 import { type AccountDoc, getDb, getSession, rateLimit } from '../../../../lib/auth';
 import { cleanBio, checkBio } from '../../../../lib/bio';
 import { logActivity } from '../../../../lib/activity';
+import { clearProfileByUserId } from '../../../../lib/player-data';
 
 const fail = (status: number, error: string) => NextResponse.json({ error }, { status });
 
@@ -37,5 +38,7 @@ export async function POST(req: Request) {
   );
   if (before !== (bio || null)) await logActivity(req, session, 'bio', { before, after: bio || null });
 
+  // their profile is a saved page (lib/player-data.ts): throw it away so the change shows
+  await clearProfileByUserId(session.userId);
   return NextResponse.json({ bio: bio || null });
 }

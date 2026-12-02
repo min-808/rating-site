@@ -7,6 +7,7 @@ import BestFifty from '../../../components/BestFifty';
 import { Best50Stats } from '../../../components/StatsBadge';
 import { new15, old35, rateSong } from '../../../lib/song-calc';
 import ComfortLevel from '../../../components/ComfortLevel';
+import OwnerOnly from '../../../components/OwnerOnly';
 import { comfortSummary } from '../../../lib/comfort-level';
 import FallbackImage from '../../../components/FallbackImage';
 import { connectMongo } from '../../../lib/connect-db';
@@ -26,7 +27,6 @@ import { getSongMeta, getSongFlags, getLevelCharts } from '../../../lib/song-dat
 import { getPlayerByWebId } from '../../../lib/player-data';
 import { isGf } from '../../../lib/special-players';
 import ClaimPanel from '../../../components/ClaimPanel';
-import { getSession } from '../../../lib/auth';
 import ProfileBio from '../../../components/ProfileBio';
 import PastNames from '../../../components/PastNames';
 import ChartsPlayed, { ChartsPlayedLabel } from '../../../components/ChartsPlayed';
@@ -46,6 +46,21 @@ interface UserPageProps {
 
 const TZ = 'Pacific/Honolulu';
 
+/**
+ * The page is the same for everyone who opens it, so Next keeps the finished page instead of
+ * building it on every visit (like the song pages). Who's looking is worked out in the browser
+ * (components/use-viewer.ts): the owner's edit buttons switch on there. A player's saved page
+ * is thrown away whenever something on it changes (clearPlayerCache, lib/player-data.ts):
+ * every night for everyone, and straight away when they refresh their scores or edit their
+ * profile. The day here is only a backstop.
+ */
+export const revalidate = 86400;
+
+// no profile is built ahead of time, but listing none still tells Next the page can be kept:
+// each one is built on its first visit, then served from the cache
+export function generateStaticParams() {
+  return [];
+}
 
 // cached on the server for a few minutes (lib/player-data.ts), and once per request here
 // (the page and its metadata both ask)
@@ -547,13 +562,11 @@ export default async function UserPage({ params }: UserPageProps) {
 
   const isHeartUser = isGf(player.user_id);
 
-  // who's looking, and whether this profile has an account yet
-  const session = await getSession();
+  // whether this profile has an account yet. who's looking is the browser's job (see the top)
   const account = await client
     .db('maimai')
     .collection<{ _id: string; bio?: string; favorites?: string[]; favorite_songs?: string[]; show_jp_scores?: boolean }>('accounts')
     .findOne({ _id: String(player.user_id) }, { projection: { _id: 1, bio: 1, favorites: 1, favorite_songs: 1, show_jp_scores: 1 } });
-  const isOwner = session?.userId === String(player.user_id);
 
   // the songs they hearted on the song pages, newest first. the song list is already kept on
   // the server (lib/song-catalog.ts), so this costs no extra database read
@@ -590,7 +603,9 @@ export default async function UserPage({ params }: UserPageProps) {
   // the owner's comfort level (components/ComfortLevel.tsx): from their rating and the weakest
   // chart in each half of their best 50 (0 while a half has fewer than 15 / 35 charts)
   let comfort: ReturnType<typeof comfortSummary> | null = null;
-  if (isOwner && player.rating > 0) {
+  // built for every visitor (the page is one saved copy) and shown only to the owner, by
+  // OwnerOnly in the browser. not with hidden scores: it comes from their best 50
+  if (!player.scores_opt_out && player.rating > 0) {
     const floorOf = (best: NonNullable<PlayerDocument['songs']>, size: number) => (best.length < size ? 0 : Math.min(...best.map(rateSong)));
     comfort = comfortSummary(player.rating, { new: floorOf(new15(playerSongs), 15), old: floorOf(old35(playerSongs), 35) });
   }
@@ -725,8 +740,6 @@ export default async function UserPage({ params }: UserPageProps) {
                 webId={player.web_id}
                 playerName={displayName}
                 claimed={Boolean(account)}
-                isOwner={isOwner}
-                signedInAs={session?.username ?? null}
                 captchaSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null}
                 flowSlotId="claim-flow"
             />
@@ -751,7 +764,8 @@ export default async function UserPage({ params }: UserPageProps) {
                 >
                   <span className="rating-value">{player.rating}</span>
                 </div>
-                <span className="ov-sub"><Delta value={ratingChange} zeroText="0" /> today</span>
+                {/* the day's change, with the bar and how far to the next rating bracket */}
+                <NextTierBar rating={player.rating}><Delta value={ratingChange} zeroText="0" /> today</NextTierBar>
               </div>
 
               <div className="ov-stat">
@@ -760,9 +774,6 @@ export default async function UserPage({ params }: UserPageProps) {
                 <span className="ov-sub"><Delta value={rankChange} arrows /> today</span>
               </div>
             </div>
-
-            {/* how far to the next rating bracket */}
-            <NextTierBar rating={player.rating} />
 
             <div className="ov-chart">
               <PlayerHistoryChart data={history} rating={player.rating} />
@@ -802,19 +813,19 @@ export default async function UserPage({ params }: UserPageProps) {
           </aside>
         </section>
 
-        <ProfileBio initialBio={account?.bio ?? null} canEdit={isOwner} />
+        <ProfileBio initialBio={account?.bio ?? null} ownerWebId={player.web_id} />
 
         {/* their comfort level and what to push for: only on their own profile, only for them */}
-        {comfort && <ComfortLevel summary={comfort} />}
+        {comfort && <OwnerOnly ownerWebId={player.web_id}><ComfortLevel summary={comfort} /></OwnerOnly>}
 
         {/* favorite scores, right under the about me: claimed profiles only, and hidden
             with the rest of the scores */}
         {account && !optedOut && (
-            <FavoriteScores songs={songs ?? []} initialFavorites={account.favorites ?? []} canEdit={isOwner} />
+            <FavoriteScores songs={songs ?? []} initialFavorites={account.favorites ?? []} ownerWebId={player.web_id} />
         )}
 
         {/* hearted songs: claimed profiles only. not score data, so they stay when scores are hidden */}
-        {account && <FavoriteSongs songs={favoriteSongs} isOwner={isOwner} />}
+        {account && <FavoriteSongs songs={favoriteSongs} ownerWebId={player.web_id} />}
 
         {optedOut ? (
         <p className="bf-hidden">best 50 scores hidden</p>
